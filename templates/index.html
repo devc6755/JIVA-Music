@@ -1,0 +1,365 @@
+    <!DOCTYPE html>
+    <html lang="en">
+
+    <head>
+
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+        <title>JIVE Music</title>
+
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+        
+        <link rel="icon" href="{{ url_for('static', filename='logo.png') }}">
+
+        <link rel="stylesheet"
+            href="{{ url_for('static', filename='style.css') }}">
+
+    </head>
+
+    <body>
+
+<div class="app">
+
+    <!-- Sidebar -->
+
+    <aside class="sidebar">
+
+        <h1 class="logo">🎧 JIVA</h1>
+
+        <nav>
+
+            <a href="#">🏠 Home</a>
+            <a href="#">🎵 Library</a>
+            <a href="#">❤️ Favorites</a>
+
+        </nav>
+
+    </aside>
+
+    <!-- Main -->
+
+    <main class="main">
+
+        <div class="top-bar">
+
+            <input
+                type="text"
+                id="searchBox"
+                placeholder="Search songs..."
+                onkeyup="searchYouTubeDebounced()">
+
+            {% if user %}
+
+            <div class="user-box">
+
+                <span>Hello, {{ user.name }}</span>
+
+                <a href="/logout" class="login-btn">
+
+                    Logout
+
+                </a>
+
+            </div>
+
+            {% else %}
+
+            <div style="display:flex;gap:10px;">
+
+                <a href="/login" class="login-btn">
+
+                    Login
+
+                </a>
+
+                <a href="/signup" class="login-btn">
+
+                    Signup
+
+                </a>
+
+            </div>
+
+            {% endif %}
+
+            {% if user %}
+
+            <form
+                action="/upload"
+                method="POST"
+                enctype="multipart/form-data">
+
+                <input
+                    type="file"
+                    name="file"
+                    multiple
+                    accept=".mp3,.wav,.ogg,.m4a,.flac">
+
+                <button type="submit">
+
+                    Upload
+
+                </button>
+
+            </form>
+
+            {% endif %}
+
+        </div>
+
+        <h2>Your Music</h2>
+
+        <!-- YouTube Results -->
+
+        <div id="youtubeResults"
+             class="songs-grid">
+
+        </div>
+
+        <!-- Local Songs -->
+
+        <div class="songs-grid">
+
+            {% for song in songs %}
+
+            <div class="song-card song-item">
+
+                <div class="cover">
+
+                    <img
+                        src="https://picsum.photos/300?random={{ loop.index }}">
+
+                    <button
+                        class="play-overlay"
+                        data-url="{{ song.url }}"
+                        data-name="{{ song.name }}"
+                        data-index="{{ loop.index0 }}"
+                        onclick="playSong(this.dataset.url,this.dataset.name,Number(this.dataset.index))">
+
+                        ▶
+
+                    </button>
+
+                </div>
+
+                <div class="song-info">
+
+                    <h3 class="song-name">
+
+                        {{ song.name }}
+
+                    </h3>
+
+                    <p>Local Music</p>
+
+                    {% if user %}
+
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+
+                        <div class="song-actions">
+
+                                <button
+                                    class="queue-btn"
+                                    onclick="addToQueue('{{ song.url }}','{{ song.name }}')">
+
+                                    ➕ Queue
+
+                                </button>
+
+                                <a
+                                    href="/delete/{{ song.filename }}"
+                                    class="delete-btn"
+                                    onclick="return confirm('Delete this song?')">
+
+                                    🗑 Delete
+
+                                </a>
+
+                            </div>
+
+                    </div>
+
+                    {% endif %}
+
+                </div>
+
+            </div>
+
+            {% endfor %}
+
+        </div>
+
+
+    </main>
+
+</div>
+
+<!-- ================= PLAYER ================= -->
+
+<footer class="player">
+
+    <!-- Left -->
+
+    <div class="player-left">
+
+        <img
+            id="coverImg"
+            src="https://picsum.photos/80"
+            alt="cover">
+
+        <div>
+
+            <h3 id="songTitle">
+                Nothing Playing
+            </h3>
+
+            <p id="artistName">
+                JIVA Music
+            </p>
+
+        </div>
+
+    </div>
+
+    <!-- Center -->
+
+    <div class="player-center">
+
+        <div class="controls">
+
+            <button onclick="shuffle()">
+                🔀
+            </button>
+
+            <button onclick="prevSong()">
+                ⏮
+            </button>
+
+            <button
+                id="playBtn"
+                onclick="togglePlay()">
+
+                ▶
+
+            </button>
+
+            <button onclick="nextSong()">
+                ⏭
+            </button>
+
+            <button onclick="repeatSong()">
+                🔁
+            </button>
+
+        </div>
+
+        <div class="progress">
+
+            <span id="currentTime">
+                0:00
+            </span>
+
+            <input
+                type="range"
+                id="progressBar"
+                min="0"
+                max="100"
+                value="0">
+
+            <span id="duration">
+                0:00
+            </span>
+
+        </div>
+
+    </div>
+
+    <!-- Right -->
+
+    <div class="player-right">
+
+        <button
+            class="queue-toggle"
+            onclick="toggleQueue()">
+
+            📃 Queue
+
+        </button>
+
+        🔊
+
+        <input
+            type="range"
+            min="0"
+            max="1"
+            value="1"
+            step="0.01"
+            onchange="setVolume(this.value)">
+
+    </div>
+
+</footer>
+
+<!-- ================= QUEUE ================= -->
+
+<div
+    class="queue-panel"
+    id="queuePanel">
+
+    <div class="queue-header">
+
+        <h3>
+            🎵 Queue
+        </h3>
+
+        <button
+            onclick="toggleQueue()">
+
+            ✖
+
+        </button>
+
+    </div>
+
+    <div id="queueList">
+
+        <p
+        style="color:#aaa;text-align:center;">
+
+            Queue is empty
+
+        </p>
+
+    </div>
+
+    <button
+        class="clear-btn"
+        onclick="clearQueue()">
+
+        Clear Queue
+
+    </button>   
+
+</div>
+
+<audio id="mainPlayer"></audio>
+
+<!-- <div id="youtubePlayer"></div> -->
+ <div
+    id="youtubePlayer"
+    style="width:1px;height:1px;position:absolute;left:-9999px;">
+</div>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+
+<div id="toast" class="toast"></div>
+
+</body>
+
+</html>

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+
+<title>Signup - JIVA</title>
+
+<style>
+
+body{
+
+background:#121212;
+
+color:white;
+
+font-family:Arial;
+
+display:flex;
+
+justify-content:center;
+
+align-items:center;
+
+height:100vh;
+
+}
+
+form{
+
+background:#1f1f1f;
+
+padding:30px;
+
+border-radius:12px;
+
+width:320px;
+
+}
+
+input{
+
+width:100%;
+
+padding:12px;
+
+margin:10px 0;
+
+border:none;
+
+border-radius:8px;
+
+}
+
+button{
+
+width:100%;
+
+padding:12px;
+
+background:#1DB954;
+
+color:white;
+
+border:none;
+
+border-radius:8px;
+
+cursor:pointer;
+
+}
+
+a{
+
+color:#1DB954;
+
+text-decoration:none;
+
+}
+
+</style>
+
+</head>
+
+<body>
+
+<form method="POST">
+
+<h2>Create Account</h2>
+
+{% with messages=get_flashed_messages() %}
+
+{% if messages %}
+
+<p style="color:red">{{messages[0]}}</p>
+
+{% endif %}
+
+{% endwith %}
+
+<input
+type="text"
+name="name"
+placeholder="Full Name"
+required>
+
+<input
+type="email"
+name="email"
+placeholder="Email"
+required>
+
+<input
+type="password"
+name="password"
+placeholder="Password"
+required>
+
+<button>
+
+Signup
+
+</button>
+
+<br><br>
+
+Already have account?
+
+<a href="/login">
+
+Login
+
+</a>
+
+</form>
+
+</body>
+
+</html>
