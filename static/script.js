@@ -1,6 +1,5 @@
 /* =====================================
-        JIVA MUSIC PLAYER
-              PART 1
+          JIVA MUSIC PLAYER
 ======================================*/
 
 // ================= DOM =================
@@ -18,6 +17,7 @@ const duration = document.getElementById("duration");
 
 const youtubeResults = document.getElementById("youtubeResults");
 
+
 // ================= VARIABLES =================
 
 let songs = [];
@@ -26,39 +26,877 @@ let queue = [];
 let currentIndex = 0;
 
 let ytPlayer = null;
-
 let ytProgressTimer = null;
-
 let timer = null;
 
 let isShuffle = false;
 let isRepeat = false;
 
-// ================= BUILD PLAYLIST =================
+let recentlyPlayed = [];
+let favorites = [];
+let playlists = [];
+
+let activePlaylistId = null;
+
+
+// ================= BUILD SONG LIST =================
 
 document.querySelectorAll(".play-overlay").forEach(btn => {
 
     if (btn.dataset.url) {
 
         songs.push({
-
             url: btn.dataset.url,
             name: btn.dataset.name
-
         });
 
     }
 
 });
 
-// ================= PLAY LOCAL SONG =================
 
-function playSong(url, name, index){
+// =====================================
+//              STORAGE
+// =====================================
+
+function readStorage(key, fallback = []) {
+
+    try {
+
+        const value = JSON.parse(
+            localStorage.getItem(key) || "null"
+        );
+
+        return Array.isArray(value) ? value : fallback;
+
+    } catch (error) {
+
+        return fallback;
+
+    }
+
+}
+
+
+// =====================================
+//          RECENTLY PLAYED
+// =====================================
+
+function saveRecentlyPlayed(song) {
+
+    recentlyPlayed = recentlyPlayed.filter(item => {
+
+        if (item.type !== song.type) return true;
+
+        if (item.type === "local") {
+            return item.url !== song.url;
+        }
+
+        return item.videoId !== song.videoId;
+
+    });
+
+    recentlyPlayed.unshift(song);
+
+    recentlyPlayed = recentlyPlayed.slice(0, 8);
+
+    localStorage.setItem(
+        "jivaRecentlyPlayed",
+        JSON.stringify(recentlyPlayed)
+    );
+
+    renderRecentlyPlayed();
+
+}
+
+
+function loadRecentlyPlayed() {
+
+    recentlyPlayed = readStorage("jivaRecentlyPlayed");
+
+    renderRecentlyPlayed();
+
+}
+
+
+function renderRecentlyPlayed() {
+
+    const container = document.getElementById("recentlyPlayed");
+
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    if (recentlyPlayed.length === 0) {
+
+        container.innerHTML = `
+            <p class="empty-recent">
+                Your recently played songs will appear here.
+            </p>
+        `;
+
+        return;
+
+    }
+
+    recentlyPlayed.forEach((song, index) => {
+
+        const card = document.createElement("div");
+
+        card.className = "recent-card";
+
+        const image = document.createElement("img");
+
+        image.src = song.type === "youtube"
+            ? `https://i.ytimg.com/vi/${encodeURIComponent(song.videoId)}/hqdefault.jpg`
+            : `https://picsum.photos/100?random=${index + 20}`;
+
+        image.alt = song.name;
+
+        const info = document.createElement("div");
+
+        info.className = "recent-info";
+
+        const title = document.createElement("h3");
+
+        title.textContent = song.name;
+
+        const artist = document.createElement("p");
+
+        artist.textContent = song.artist || "JIVA Music";
+
+        const button = document.createElement("button");
+
+        button.textContent = "▶";
+        button.className = "recent-play";
+
+        button.addEventListener("click", () => {
+            playMusicItem(song);
+        });
+
+        info.appendChild(title);
+        info.appendChild(artist);
+
+        card.appendChild(image);
+        card.appendChild(info);
+        card.appendChild(button);
+
+        container.appendChild(card);
+
+    });
+
+}
+
+
+// =====================================
+//              FAVORITES
+// =====================================
+
+function isFavorite(song) {
+
+    return favorites.some(item => {
+
+        if (item.type !== song.type) return false;
+
+        if (song.type === "local") {
+            return item.url === song.url;
+        }
+
+        return item.videoId === song.videoId;
+
+    });
+
+}
+
+
+function toggleFavorite(url, name, type = "local", videoId = null) {
+
+    const song = {
+        type,
+        url,
+        name,
+        videoId,
+        artist: type === "youtube" ? "YouTube" : "JIVA Music"
+    };
+
+    if (isFavorite(song)) {
+
+        favorites = favorites.filter(item => {
+
+            if (item.type !== song.type) return true;
+
+            if (song.type === "local") {
+                return item.url !== song.url;
+            }
+
+            return item.videoId !== song.videoId;
+
+        });
+
+        showToast("💔 Removed from Favorites");
+
+    } else {
+
+        favorites.unshift(song);
+
+        showToast("❤️ Added to Favorites");
+
+    }
+
+    saveFavorites();
+
+    renderFavorites();
+
+    updateFavoriteButtons();
+
+}
+
+
+function saveFavorites() {
+
+    localStorage.setItem(
+        "jivaFavorites",
+        JSON.stringify(favorites)
+    );
+
+}
+
+
+function loadFavorites() {
+
+    favorites = readStorage("jivaFavorites");
+
+    renderFavorites();
+
+    updateFavoriteButtons();
+
+}
+
+
+function updateFavoriteButtons() {
+
+    document.querySelectorAll(".favorite-btn").forEach(btn => {
+
+        const type = btn.dataset.type || "local";
+
+        const song = {
+            type,
+            url: btn.dataset.url,
+            videoId: btn.dataset.videoId
+        };
+
+        const active = isFavorite(song);
+
+        btn.innerHTML = active ? "❤️" : "♡";
+
+        btn.classList.toggle("active", active);
+
+        btn.title = active
+            ? "Remove from Favorites"
+            : "Add to Favorites";
+
+    });
+
+}
+
+
+function renderFavorites() {
+
+    const container = document.getElementById("favoritesList");
+
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    if (favorites.length === 0) {
+
+        container.innerHTML = `
+            <p class="empty-favorites">
+                No favorites yet. Add songs you love! ❤️
+            </p>
+        `;
+
+        return;
+
+    }
+
+    favorites.forEach((song, index) => {
+
+        const card = document.createElement("div");
+
+        card.className = "song-card favorite-card";
+
+        const cover = document.createElement("div");
+
+        cover.className = "cover";
+
+        const image = document.createElement("img");
+
+        image.src = song.type === "youtube"
+            ? `https://i.ytimg.com/vi/${encodeURIComponent(song.videoId)}/hqdefault.jpg`
+            : `https://picsum.photos/300?random=${index + 50}`;
+
+        image.alt = song.name;
+
+        const playButton = document.createElement("button");
+
+        playButton.className = "play-overlay";
+        playButton.textContent = "▶";
+
+        playButton.addEventListener("click", () => {
+            playMusicItem(song);
+        });
+
+        cover.appendChild(image);
+        cover.appendChild(playButton);
+
+        const info = document.createElement("div");
+
+        info.className = "song-info";
+
+        const title = document.createElement("h3");
+
+        title.className = "song-name";
+        title.textContent = song.name;
+
+        const artist = document.createElement("p");
+
+        artist.textContent = song.artist || "JIVA Music";
+
+        const actions = document.createElement("div");
+
+        actions.className = "song-actions";
+
+        const removeButton = document.createElement("button");
+
+        removeButton.className = "favorite-btn active";
+        removeButton.textContent = "❤️";
+
+        removeButton.addEventListener("click", () => {
+
+            toggleFavorite(
+                song.url,
+                song.name,
+                song.type,
+                song.videoId
+            );
+
+        });
+
+        const playlistButton = document.createElement("button");
+
+        playlistButton.className = "playlist-add-btn";
+        playlistButton.textContent = "🎼 Playlist";
+
+        playlistButton.addEventListener("click", () => {
+
+            addSongToPlaylist(
+                song.url,
+                song.name,
+                song.type,
+                song.videoId,
+                song.artist
+            );
+
+        });
+
+        actions.appendChild(removeButton);
+        actions.appendChild(playlistButton);
+
+        info.appendChild(title);
+        info.appendChild(artist);
+        info.appendChild(actions);
+
+        card.appendChild(cover);
+        card.appendChild(info);
+
+        container.appendChild(card);
+
+    });
+
+}
+
+
+// =====================================
+//              PLAYLISTS
+// =====================================
+
+// CREATE PLAYLIST
+
+function createPlaylist() {
+
+    const input = document.getElementById("playlistName");
+
+    const name = input.value.trim();
+
+    if (!name) {
+
+        showToast("⚠️ Enter a playlist name");
+
+        input.focus();
+
+        return;
+
+    }
+
+    const exists = playlists.some(
+        playlist => playlist.name.toLowerCase() === name.toLowerCase()
+    );
+
+    if (exists) {
+
+        showToast("⚠️ Playlist already exists");
+
+        return;
+
+    }
+
+    const playlist = {
+
+        id: Date.now().toString(),
+
+        name: name,
+
+        songs: []
+
+    };
+
+    playlists.push(playlist);
+
+    savePlaylists();
+
+    renderPlaylists();
+
+    input.value = "";
+
+    showToast("🎼 Playlist Created!");
+
+}
+
+
+// SAVE PLAYLISTS
+
+function savePlaylists() {
+
+    localStorage.setItem(
+        "jivaPlaylists",
+        JSON.stringify(playlists)
+    );
+
+}
+
+
+// LOAD PLAYLISTS
+
+function loadPlaylists() {
+
+    playlists = readStorage("jivaPlaylists");
+
+    renderPlaylists();
+
+}
+
+
+// ADD SONG TO PLAYLIST
+
+function addSongToPlaylist(url, name, type = "local", videoId = null, artist = "JIVA Music") {
+
+    if (playlists.length === 0) {
+
+        showToast("⚠️ Create a playlist first");
+
+        document.getElementById("playlistName")?.focus();
+
+        return;
+
+    }
+
+    const options = playlists.map((playlist, index) => {
+
+        return `${index + 1}. ${playlist.name}`;
+
+    }).join("\n");
+
+    const choice = prompt(
+        "Choose a playlist by entering its number:\n\n" + options
+    );
+
+    if (choice === null) return;
+
+    const index = Number(choice) - 1;
+
+    if (!Number.isInteger(index) || !playlists[index]) {
+
+        showToast("⚠️ Invalid playlist selection");
+
+        return;
+
+    }
+
+    const playlist = playlists[index];
+
+    const song = {
+
+        type,
+        url,
+        name,
+        videoId,
+        artist: artist || "JIVA Music"
+
+    };
+
+    const alreadyExists = playlist.songs.some(item => {
+
+        if (item.type !== song.type) return false;
+
+        if (item.type === "local") {
+            return item.url === song.url;
+        }
+
+        return item.videoId === song.videoId;
+
+    });
+
+    if (alreadyExists) {
+
+        showToast("⚠️ Song already in this playlist");
+
+        return;
+
+    }
+
+    playlist.songs.push(song);
+
+    savePlaylists();
+
+    renderPlaylists();
+
+    showToast("🎵 Added to " + playlist.name);
+
+}
+
+
+// RENDER PLAYLISTS
+
+function renderPlaylists() {
+
+    const container = document.getElementById("playlistsList");
+
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    if (playlists.length === 0) {
+
+        container.innerHTML = `
+            <p class="empty-playlists">
+                No playlists yet. Create your first playlist! 🎵
+            </p>
+        `;
+
+        return;
+
+    }
+
+    playlists.forEach(playlist => {
+
+        const card = document.createElement("div");
+
+        card.className = "song-card playlist-card";
+
+        const cover = document.createElement("div");
+
+        cover.className = "cover playlist-cover";
+
+        const image = document.createElement("img");
+
+        image.src = "https://picsum.photos/300?random=" + playlist.id;
+
+        image.alt = playlist.name;
+
+        cover.appendChild(image);
+
+        const info = document.createElement("div");
+
+        info.className = "song-info";
+
+        const title = document.createElement("h3");
+
+        title.className = "song-name";
+
+        title.textContent = "🎼 " + playlist.name;
+
+        const count = document.createElement("p");
+
+        count.textContent = playlist.songs.length + " songs";
+
+        const actions = document.createElement("div");
+
+        actions.className = "song-actions";
+
+        // PLAY ALL
+
+        const playButton = document.createElement("button");
+
+        playButton.className = "queue-btn";
+
+        playButton.textContent = "▶ Play All";
+
+        playButton.addEventListener("click", () => {
+
+            playPlaylist(playlist.id);
+
+        });
+
+        // VIEW SONGS
+
+        const viewButton = document.createElement("button");
+
+        viewButton.className = "playlist-add-btn";
+
+        viewButton.textContent = "📃 View Songs";
+
+        viewButton.addEventListener("click", () => {
+
+            togglePlaylistSongs(playlist.id);
+
+        });
+
+        // DELETE PLAYLIST
+
+        const deleteButton = document.createElement("button");
+
+        deleteButton.className = "delete-btn";
+
+        deleteButton.textContent = "🗑 Delete";
+
+        deleteButton.addEventListener("click", () => {
+
+            deletePlaylist(playlist.id);
+
+        });
+
+        actions.appendChild(playButton);
+        actions.appendChild(viewButton);
+        actions.appendChild(deleteButton);
+
+        info.appendChild(title);
+        info.appendChild(count);
+        info.appendChild(actions);
+
+        card.appendChild(cover);
+        card.appendChild(info);
+
+        const songContainer = document.createElement("div");
+
+        songContainer.className = "playlist-song-list";
+
+        songContainer.id = "playlist-songs-" + playlist.id;
+
+        songContainer.style.display = "none";
+
+        card.appendChild(songContainer);
+
+        container.appendChild(card);
+
+    });
+
+}
+
+
+// VIEW PLAYLIST SONGS
+
+function togglePlaylistSongs(playlistId) {
+
+    const playlist = playlists.find(
+        item => item.id === playlistId
+    );
+
+    if (!playlist) return;
+
+    const container = document.getElementById(
+        "playlist-songs-" + playlistId
+    );
+
+    if (!container) return;
+
+    if (container.style.display === "block") {
+
+        container.style.display = "none";
+
+        return;
+
+    }
+
+    container.innerHTML = "";
+
+    if (playlist.songs.length === 0) {
+
+        const empty = document.createElement("p");
+
+        empty.textContent = "This playlist is empty. Add some songs! 🎵";
+
+        container.appendChild(empty);
+
+    }
+
+    playlist.songs.forEach((song, index) => {
+
+        const item = document.createElement("div");
+
+        item.className = "queue-item";
+
+        const title = document.createElement("span");
+
+        title.textContent = "🎵 " + song.name;
+
+        title.style.flex = "1";
+
+        title.style.cursor = "pointer";
+
+        title.addEventListener("click", () => {
+            playMusicItem(song);
+        });
+
+        const removeButton = document.createElement("button");
+
+        removeButton.textContent = "❌";
+
+        removeButton.addEventListener("click", () => {
+
+            removeSongFromPlaylist(
+                playlistId,
+                index
+            );
+
+        });
+
+        item.appendChild(title);
+        item.appendChild(removeButton);
+
+        container.appendChild(item);
+
+    });
+
+    container.style.display = "block";
+
+}
+
+
+// REMOVE SONG FROM PLAYLIST
+
+function removeSongFromPlaylist(playlistId, songIndex) {
+
+    const playlist = playlists.find(
+        item => item.id === playlistId
+    );
+
+    if (!playlist) return;
+
+    playlist.songs.splice(songIndex, 1);
+
+    savePlaylists();
+
+    renderPlaylists();
+
+    showToast("🗑 Song Removed");
+
+}
+
+
+// DELETE PLAYLIST
+
+function deletePlaylist(playlistId) {
+
+    const playlist = playlists.find(
+        item => item.id === playlistId
+    );
+
+    if (!playlist) return;
+
+    if (!confirm(`Delete "${playlist.name}"?`)) return;
+
+    playlists = playlists.filter(
+        item => item.id !== playlistId
+    );
+
+    savePlaylists();
+
+    renderPlaylists();
+
+    showToast("🗑 Playlist Deleted");
+
+}
+
+
+// PLAY ENTIRE PLAYLIST
+
+function playPlaylist(playlistId) {
+
+    const playlist = playlists.find(
+        item => item.id === playlistId
+    );
+
+    if (!playlist || playlist.songs.length === 0) {
+
+        showToast("⚠️ This playlist is empty");
+
+        return;
+
+    }
+
+    activePlaylistId = playlistId;
+
+    queue = playlist.songs.slice(1).map(song => ({ ...song }));
+
+    saveQueue();
+
+    renderQueue();
+
+    updateQueueCount();
+
+    playMusicItem(playlist.songs[0]);
+
+    showToast("🎼 Playing " + playlist.name);
+
+}
+
+
+// =====================================
+//          PLAY MUSIC ITEM
+// =====================================
+
+function playMusicItem(song) {
+
+    if (song.type === "youtube") {
+
+        playYoutube(song.videoId, song.name);
+
+    } else {
+
+        const index = songs.findIndex(
+            item => item.url === song.url
+        );
+
+        playSong(song.url, song.name, index);
+
+    }
+
+}
+
+
+// =====================================
+//          LOCAL MUSIC PLAYER
+// =====================================
+
+function playSong(url, name, index) {
 
     clearInterval(ytProgressTimer);
 
-    if(ytPlayer &&
-       typeof ytPlayer.stopVideo === "function"){
+    if (
+        ytPlayer &&
+        typeof ytPlayer.stopVideo === "function"
+    ) {
 
         ytPlayer.stopVideo();
 
@@ -68,45 +906,59 @@ function playSong(url, name, index){
 
     player.src = url;
 
-    player.play();
+    player.play().catch(error => {
+        console.log("Audio playback error:", error);
+    });
 
     songTitle.innerText = name;
 
     artistName.innerText = "JIVA Music";
 
     coverImg.src =
-    "https://picsum.photos/80?random="+index;
+        "https://picsum.photos/80?random=" + Math.max(index, 0);
 
-    playBtn.innerHTML="⏸";
+    playBtn.innerHTML = "⏸";
+
+    saveRecentlyPlayed({
+
+        type: "local",
+        url,
+        name,
+        artist: "JIVA Music"
+
+    });
 
 }
 
-// ================= PLAY / PAUSE =================
 
-function togglePlay(){
+// =====================================
+//             PLAY / PAUSE
+// =====================================
 
-    // -------- YouTube ----------
+function togglePlay() {
 
-    if(ytPlayer &&
-       typeof ytPlayer.getPlayerState==="function"){
+    if (
+        ytPlayer &&
+        typeof ytPlayer.getPlayerState === "function"
+    ) {
 
         const state = ytPlayer.getPlayerState();
 
-        if(state===YT.PlayerState.PLAYING){
+        if (state === YT.PlayerState.PLAYING) {
 
             ytPlayer.pauseVideo();
 
-            playBtn.innerHTML="▶";
+            playBtn.innerHTML = "▶";
 
             return;
 
         }
 
-        if(state===YT.PlayerState.PAUSED){
+        if (state === YT.PlayerState.PAUSED) {
 
             ytPlayer.playVideo();
 
-            playBtn.innerHTML="⏸";
+            playBtn.innerHTML = "⏸";
 
             return;
 
@@ -114,216 +966,195 @@ function togglePlay(){
 
     }
 
-    // -------- Local ----------
+    if (!player.src) return;
 
-    if(!player.src) return;
-
-    if(player.paused){
+    if (player.paused) {
 
         player.play();
 
-        playBtn.innerHTML="⏸";
+        playBtn.innerHTML = "⏸";
 
-    }
-
-    else{
+    } else {
 
         player.pause();
 
-        playBtn.innerHTML="▶";
+        playBtn.innerHTML = "▶";
 
     }
 
 }
 
-// ================= NEXT =================
 
-function nextSong(){
+// =====================================
+//              NEXT SONG
+// =====================================
 
-    if(songs.length===0) return;
+function nextSong() {
 
-    if(isShuffle){
+    if (queue.length > 0) {
+
+        const next = queue.shift();
+
+        saveQueue();
+
+        renderQueue();
+
+        updateQueueCount();
+
+        playMusicItem(next);
+
+        return;
+
+    }
+
+    if (songs.length === 0) return;
+
+    if (isShuffle) {
 
         let random;
 
-        do{
+        do {
 
-            random=Math.floor(
-
-                Math.random()*songs.length
-
+            random = Math.floor(
+                Math.random() * songs.length
             );
 
-        }
-
-        while(
-
-            random===currentIndex
-
-            &&
-
-            songs.length>1
-
+        } while (
+            random === currentIndex &&
+            songs.length > 1
         );
 
-        currentIndex=random;
+        currentIndex = random;
 
-    }
-
-    else{
+    } else {
 
         currentIndex++;
 
-        if(currentIndex>=songs.length){
-
-            currentIndex=0;
-
+        if (currentIndex >= songs.length) {
+            currentIndex = 0;
         }
 
     }
 
     playSong(
-
         songs[currentIndex].url,
-
         songs[currentIndex].name,
-
         currentIndex
-
     );
 
 }
 
-// ================= PREVIOUS =================
 
-function prevSong(){
+// =====================================
+//            PREVIOUS SONG
+// =====================================
 
-    if(songs.length===0) return;
+function prevSong() {
+
+    if (songs.length === 0) return;
 
     currentIndex--;
 
-    if(currentIndex<0){
-
-        currentIndex=songs.length-1;
-
+    if (currentIndex < 0) {
+        currentIndex = songs.length - 1;
     }
 
     playSong(
-
         songs[currentIndex].url,
-
         songs[currentIndex].name,
-
         currentIndex
-
     );
 
 }
 
-// ================= SHUFFLE =================
 
-function shuffle(){
+// =====================================
+//                SHUFFLE
+// =====================================
 
-    isShuffle=!isShuffle;
+function shuffle() {
+
+    isShuffle = !isShuffle;
 
     showToast(
-
         isShuffle
-
-        ?
-
-        "🔀 Shuffle On"
-
-        :
-
-        "🔀 Shuffle Off"
-
+            ? "🔀 Shuffle On"
+            : "🔀 Shuffle Off"
     );
 
 }
 
-// ================= REPEAT =================
 
-function repeatSong(){
+// =====================================
+//                 REPEAT
+// =====================================
 
-    isRepeat=!isRepeat;
+function repeatSong() {
 
-    player.loop=isRepeat;
+    isRepeat = !isRepeat;
+
+    player.loop = isRepeat;
 
     showToast(
-
         isRepeat
-
-        ?
-
-        "🔁 Repeat On"
-
-        :
-
-        "🔁 Repeat Off"
-
+            ? "🔁 Repeat On"
+            : "🔁 Repeat Off"
     );
 
 }
 
-// ================= FORMAT TIME =================
 
-function formatTime(sec){
+// =====================================
+//              FORMAT TIME
+// =====================================
 
-    if(isNaN(sec))
+function formatTime(sec) {
 
-        return "0:00";
+    if (isNaN(sec)) return "0:00";
 
-    let min=Math.floor(sec/60);
+    let min = Math.floor(sec / 60);
 
-    let s=Math.floor(sec%60);
+    let s = Math.floor(sec % 60);
 
-    if(s<10)
+    if (s < 10) s = "0" + s;
 
-        s="0"+s;
-
-    return min+":"+s;
+    return min + ":" + s;
 
 }
 
-/* =====================================
-        JIVA MUSIC PLAYER
-              PART 2
-======================================*/
 
+// =====================================
+//              YOUTUBE PLAYER
+// =====================================
 
-/* ===========================
-   YOUTUBE PLAYER
-=========================== */
+function onYouTubeIframeAPIReady() {
 
-function onYouTubeIframeAPIReady(){
+    ytPlayer = new YT.Player("youtubePlayer", {
 
-    ytPlayer = new YT.Player("youtubePlayer",{
+        width: "0",
+        height: "0",
 
-        width:"0",
-        height:"0",
+        videoId: "",
 
-        videoId:"",
-
-        playerVars:{
-            autoplay:1,
-            controls:0,
-            rel:0
+        playerVars: {
+            autoplay: 1,
+            controls: 0,
+            rel: 0
         },
 
-        events:{
+        events: {
 
-            onReady:function(){
+            onReady: function () {
 
                 console.log("YouTube Player Ready");
 
             },
 
-            onStateChange:onYTStateChange,
+            onStateChange: onYTStateChange,
 
-            onError:function(e){
+            onError: function (e) {
 
-                console.log("YT Error :",e.data);
+                console.log("YT Error:", e.data);
 
             }
 
@@ -334,46 +1165,51 @@ function onYouTubeIframeAPIReady(){
 }
 
 
-/* ===========================
-   YOUTUBE STATE
-=========================== */
+// =====================================
+//           YOUTUBE STATE
+// =====================================
 
-function onYTStateChange(event){
+function onYTStateChange(event) {
 
-    // Song End
-
-    if(event.data===YT.PlayerState.ENDED){
+    if (event.data === YT.PlayerState.ENDED) {
 
         clearInterval(ytProgressTimer);
 
-        if(queue.length>0){
+        if (isRepeat) {
 
-            playQueueSong(0);
+            ytPlayer.seekTo(0, true);
+            ytPlayer.playVideo();
 
-            queue.shift();
-
-            renderQueue();
-
-        }
-
-        else{
-
-            nextSong();
+            return;
 
         }
+
+        nextSong();
+
+    }
+
+    if (event.data === YT.PlayerState.PLAYING) {
+
+        playBtn.innerHTML = "⏸";
+
+    }
+
+    if (event.data === YT.PlayerState.PAUSED) {
+
+        playBtn.innerHTML = "▶";
 
     }
 
 }
 
 
-/* ===========================
-   PLAY YOUTUBE
-=========================== */
+// =====================================
+//             PLAY YOUTUBE
+// =====================================
 
-function playYoutube(videoId,title){
+function playYoutube(videoId, title) {
 
-    if(!ytPlayer){
+    if (!ytPlayer) {
 
         showToast("Player Not Ready");
 
@@ -381,92 +1217,85 @@ function playYoutube(videoId,title){
 
     }
 
-    // Stop Local Audio
-
     player.pause();
 
     player.removeAttribute("src");
 
     player.load();
 
-    // Play YouTube
-
     ytPlayer.loadVideoById(videoId);
 
-    // Update UI
+    songTitle.innerText = title;
 
-    songTitle.innerText=title;
+    artistName.innerText = "YouTube";
 
-    artistName.innerText="YouTube";
+    coverImg.src =
+        "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg";
 
-    coverImg.src=
-    "https://i.ytimg.com/vi/"+videoId+"/hqdefault.jpg";
+    playBtn.innerHTML = "⏸";
 
-    playBtn.innerHTML="⏸";
+    saveRecentlyPlayed({
 
-    // Start Progress Timer
+        type: "youtube",
+        videoId,
+        name: title,
+        artist: "YouTube"
+
+    });
 
     clearInterval(ytProgressTimer);
 
-    ytProgressTimer=setInterval(updateYTProgress,500);
+    ytProgressTimer = setInterval(updateYTProgress, 500);
 
 }
 
 
-/* ===========================
-   UPDATE YOUTUBE PROGRESS
-=========================== */
+// =====================================
+//          YOUTUBE PROGRESS
+// =====================================
 
-function updateYTProgress(){
+function updateYTProgress() {
 
-    if(!ytPlayer) return;
+    if (!ytPlayer) return;
 
-    const state=ytPlayer.getPlayerState();
+    const state = ytPlayer.getPlayerState();
 
-    if(
-        state!==YT.PlayerState.PLAYING &&
-        state!==YT.PlayerState.PAUSED
-    ){
-        return;
-    }
+    if (
+        state !== YT.PlayerState.PLAYING &&
+        state !== YT.PlayerState.PAUSED
+    ) return;
 
-    const current=ytPlayer.getCurrentTime();
+    const current = ytPlayer.getCurrentTime();
 
-    const total=ytPlayer.getDuration();
+    const total = ytPlayer.getDuration();
 
-    if(total>0){
+    if (total > 0) {
 
-        progressBar.value=
+        progressBar.value = (current / total) * 100;
 
-        (current/total)*100;
+        currentTime.innerText = formatTime(current);
 
-        currentTime.innerText=
-
-        formatTime(current);
-
-        duration.innerText=
-
-        formatTime(total);
+        duration.innerText = formatTime(total);
 
     }
 
 }
 
 
-/* ===========================
-   SEARCH YOUTUBE
-=========================== */
+// =====================================
+//             SEARCH YOUTUBE
+// =====================================
 
-async function searchYouTube(){
+async function searchYouTube() {
 
-    const query=document
-    .getElementById("searchBox")
-    .value
-    .trim();
+    const query = document
+        .getElementById("searchBox")
+        .value
+        .trim();
 
-    if(query.length<2){
+    if (query.length < 2) {
 
-        youtubeResults.innerHTML="";
+        youtubeResults.innerHTML = "";
 
         searchSongs();
 
@@ -474,174 +1303,208 @@ async function searchYouTube(){
 
     }
 
-    const response=await fetch(
+    try {
 
-        `/youtube-search?q=${encodeURIComponent(query)}`
+        const response = await fetch(
+            `/youtube-search?q=${encodeURIComponent(query)}`
+        );
 
-    );
+        if (!response.ok) {
+            throw new Error("YouTube search failed");
+        }
 
-    const youtubeSongs=await response.json();
+        const youtubeSongs = await response.json();
 
-    youtubeResults.innerHTML="";
+        youtubeResults.innerHTML = "";
 
-    youtubeSongs.forEach(song=>{
+        youtubeSongs.forEach(song => {
 
-        youtubeResults.innerHTML+=`
+            const card = document.createElement("div");
 
-<div class="song-card">
+            card.className = "song-card";
 
-<div class="cover">
+            const cover = document.createElement("div");
 
-<img
-src="${song.thumbnail}"
-alt="${song.title}">
+            cover.className = "cover";
 
-<button
-class="play-overlay"
+            const image = document.createElement("img");
 
-onclick="playYoutube(
-'${song.videoId}',
-'${song.title.replace(/'/g,"\\'")}'
-)">
+            image.src = song.thumbnail;
+            image.alt = song.title;
 
-▶
+            const playButton = document.createElement("button");
 
-</button>
+            playButton.className = "play-overlay";
+            playButton.textContent = "▶";
 
-</div>
+            playButton.addEventListener("click", () => {
 
-<div class="song-info">
+                playYoutube(song.videoId, song.title);
 
-<h3 class="song-name">
+            });
 
-${song.title}
+            cover.appendChild(image);
+            cover.appendChild(playButton);
 
-</h3>
+            const info = document.createElement("div");
 
-<p>
+            info.className = "song-info";
 
-${song.channel}
+            const title = document.createElement("h3");
 
-</p>
+            title.className = "song-name";
+            title.textContent = song.title;
 
-<div class="song-actions">
+            const channel = document.createElement("p");
 
-<button
+            channel.textContent = song.channel;
 
-class="queue-btn"
+            const actions = document.createElement("div");
 
-onclick="addYoutubeToQueue(
+            actions.className = "song-actions";
 
-'${song.videoId}',
+            // QUEUE BUTTON
 
-'${song.title.replace(/'/g,"\\'")}',
+            const queueButton = document.createElement("button");
 
-'${song.channel.replace(/'/g,"\\'")}'
+            queueButton.className = "queue-btn";
+            queueButton.textContent = "➕ Queue";
 
-)">
+            queueButton.addEventListener("click", () => {
 
-➕ Queue
+                addYoutubeToQueue(
+                    song.videoId,
+                    song.title,
+                    song.channel
+                );
 
-</button>
+            });
 
-</div>
+            // FAVORITE BUTTON
 
-</div>
+            const favoriteButton = document.createElement("button");
 
-</div>
+            favoriteButton.className = "favorite-btn";
 
-`;
+            favoriteButton.dataset.type = "youtube";
+            favoriteButton.dataset.videoId = song.videoId;
 
-    });
+            favoriteButton.addEventListener("click", () => {
+
+                toggleFavorite(
+                    "",
+                    song.title,
+                    "youtube",
+                    song.videoId
+                );
+
+            });
+
+            // PLAYLIST BUTTON
+
+            const playlistButton = document.createElement("button");
+
+            playlistButton.className = "playlist-add-btn";
+            playlistButton.textContent = "🎼 Playlist";
+
+            playlistButton.addEventListener("click", () => {
+
+                addSongToPlaylist(
+                    "",
+                    song.title,
+                    "youtube",
+                    song.videoId,
+                    song.channel
+                );
+
+            });
+
+            actions.appendChild(queueButton);
+            actions.appendChild(favoriteButton);
+            actions.appendChild(playlistButton);
+
+            info.appendChild(title);
+            info.appendChild(channel);
+            info.appendChild(actions);
+
+            card.appendChild(cover);
+            card.appendChild(info);
+
+            youtubeResults.appendChild(card);
+
+        });
+
+        updateFavoriteButtons();
+
+    } catch (error) {
+
+        console.error(error);
+
+        showToast("Unable to search YouTube");
+
+    }
 
 }
 
 
-/* ===========================
-   SEARCH LOCAL + YOUTUBE
-=========================== */
+// =====================================
+//          SEARCH DEBOUNCE
+// =====================================
 
-function searchYouTubeDebounced(){
+function searchYouTubeDebounced() {
 
     clearTimeout(timer);
 
     searchSongs();
 
-    timer=setTimeout(
-
-        searchYouTube,
-
-        500
-
-    );
+    timer = setTimeout(searchYouTube, 500);
 
 }
 
-/* =====================================
-        JIVA MUSIC PLAYER
-              PART 3
-======================================*/
 
+// =====================================
+//             LOCAL PROGRESS
+// =====================================
 
-/* ===========================
-   LOCAL PROGRESS BAR
-=========================== */
+player.addEventListener("timeupdate", () => {
 
-player.addEventListener("timeupdate",()=>{
+    if (!player.duration) return;
 
-    if(!player.duration) return;
+    progressBar.value =
+        (player.currentTime / player.duration) * 100;
 
-    progressBar.value=
+    currentTime.innerText =
+        formatTime(player.currentTime);
 
-    (player.currentTime/player.duration)*100;
-
-    currentTime.innerText=
-
-    formatTime(player.currentTime);
-
-    duration.innerText=
-
-    formatTime(player.duration);
+    duration.innerText =
+        formatTime(player.duration);
 
 });
 
 
-/* ===========================
-   SEEK BAR
-=========================== */
+// =====================================
+//                SEEK BAR
+// =====================================
 
-progressBar.addEventListener("input",()=>{
+progressBar.addEventListener("input", () => {
 
-    // YouTube Active
-
-    if(
-
+    if (
         ytPlayer &&
+        typeof ytPlayer.getPlayerState === "function"
+    ) {
 
-        typeof ytPlayer.getPlayerState==="function"
+        const state = ytPlayer.getPlayerState();
 
-    ){
+        if (
+            state === YT.PlayerState.PLAYING ||
+            state === YT.PlayerState.PAUSED
+        ) {
 
-        const state=ytPlayer.getPlayerState();
-
-        if(
-
-            state===YT.PlayerState.PLAYING ||
-
-            state===YT.PlayerState.PAUSED
-
-        ){
-
-            const total=
-
-            ytPlayer.getDuration();
+            const total = ytPlayer.getDuration();
 
             ytPlayer.seekTo(
-
-                (progressBar.value/100)*total,
-
+                (progressBar.value / 100) * total,
                 true
-
             );
 
             return;
@@ -650,100 +1513,58 @@ progressBar.addEventListener("input",()=>{
 
     }
 
-    // Local Song
+    if (!player.duration) return;
 
-    if(!player.duration) return;
-
-    player.currentTime=
-
-    (progressBar.value/100)
-
-    *
-
-    player.duration;
+    player.currentTime =
+        (progressBar.value / 100) * player.duration;
 
 });
 
 
-/* ===========================
-   VOLUME
-=========================== */
+// =====================================
+//                 VOLUME
+// =====================================
 
-function setVolume(value){
+function setVolume(value) {
 
-    // Local
+    player.volume = value;
 
-    player.volume=value;
-
-    // YouTube
-
-    if(
-
+    if (
         ytPlayer &&
+        typeof ytPlayer.setVolume === "function"
+    ) {
 
-        typeof ytPlayer.setVolume==="function"
-
-    ){
-
-        ytPlayer.setVolume(
-
-            value*100
-
-        );
+        ytPlayer.setVolume(value * 100);
 
     }
 
 }
 
 
-/* ===========================
-   AUTO NEXT
-=========================== */
+// =====================================
+//                AUTO NEXT
+// =====================================
 
-player.addEventListener("ended",()=>{
+player.addEventListener("ended", () => {
 
-    if(queue.length>0){
-
-        playQueueSong(0);
-
-        queue.shift();
-
-        saveQueue();
-
-        renderQueue();
-
-        updateQueueCount();
-
-        return;
-
-    }
-
-    if(isRepeat){
-
-        player.play();
-
-        return;
-
-    }
+    if (isRepeat) return;
 
     nextSong();
 
 });
 
 
-/* ===========================
-   ADD LOCAL QUEUE
-=========================== */
+// =====================================
+//             ADD LOCAL QUEUE
+// =====================================
 
-function addToQueue(url,name){
+function addToQueue(url, name) {
 
     queue.push({
 
-        type:"local",
-
-        url:url,
-
-        name:name
+        type: "local",
+        url,
+        name
 
     });
 
@@ -758,29 +1579,19 @@ function addToQueue(url,name){
 }
 
 
-/* ===========================
-   ADD YOUTUBE QUEUE
-=========================== */
+// =====================================
+//           ADD YOUTUBE QUEUE
+// =====================================
 
-function addYoutubeToQueue(
-
-videoId,
-
-title,
-
-channel
-
-){
+function addYoutubeToQueue(videoId, title, channel) {
 
     queue.push({
 
-        type:"youtube",
-
-        videoId:videoId,
-
-        title:title,
-
-        artist:channel
+        type: "youtube",
+        videoId,
+        title,
+        name: title,
+        artist: channel
 
     });
 
@@ -795,52 +1606,28 @@ channel
 }
 
 
-/* ===========================
-   PLAY QUEUE SONG
-=========================== */
+// =====================================
+//             PLAY QUEUE
+// =====================================
 
-function playQueueSong(index){
+function playQueueSong(index) {
 
-    const song=
+    const song = queue[index];
 
-    queue[index];
+    if (!song) return;
 
-    if(song.type==="youtube"){
-
-        playYoutube(
-
-            song.videoId,
-
-            song.title
-
-        );
-
-    }
-
-    else{
-
-        playSong(
-
-            song.url,
-
-            song.name,
-
-            0
-
-        );
-
-    }
+    playMusicItem(song);
 
 }
 
 
-/* ===========================
-   REMOVE QUEUE SONG
-=========================== */
+// =====================================
+//             REMOVE QUEUE
+// =====================================
 
-function removeQueue(index){
+function removeQueue(index) {
 
-    queue.splice(index,1);
+    queue.splice(index, 1);
 
     saveQueue();
 
@@ -851,13 +1638,13 @@ function removeQueue(index){
 }
 
 
-/* ===========================
-   CLEAR QUEUE
-=========================== */
+// =====================================
+//              CLEAR QUEUE
+// =====================================
 
-function clearQueue(){
+function clearQueue() {
 
-    queue=[];
+    queue = [];
 
     saveQueue();
 
@@ -869,150 +1656,129 @@ function clearQueue(){
 
 }
 
-/* =====================================
-        JIVA MUSIC PLAYER
-              PART 4
-======================================*/
 
+// =====================================
+//              RENDER QUEUE
+// =====================================
 
-/* ===========================
-   RENDER QUEUE
-=========================== */
+function renderQueue() {
 
-function renderQueue(){
+    const list = document.getElementById("queueList");
 
-    const list=document.getElementById("queueList");
+    if (!list) return;
 
-    if(!list) return;
+    list.innerHTML = "";
 
-    if(queue.length===0){
+    if (queue.length === 0) {
 
-        list.innerHTML=`
-        <p style="text-align:center;color:#999;">
-            Queue is empty
-        </p>
+        list.innerHTML = `
+            <p style="text-align:center;color:#999;">
+                Queue is empty
+            </p>
         `;
 
         return;
 
     }
 
-    list.innerHTML="";
+    queue.forEach((song, index) => {
 
-    queue.forEach((song,index)=>{
+        const item = document.createElement("div");
 
-        list.innerHTML+=`
+        item.className = "queue-item";
 
-<div class="queue-item">
+        const info = document.createElement("div");
 
-    <div
-        style="flex:1;cursor:pointer;"
-        onclick="playQueueSong(${index})">
+        info.style.flex = "1";
+        info.style.cursor = "pointer";
 
-        <strong>
+        info.addEventListener("click", () => {
+            playQueueSong(index);
+        });
 
-        ${song.type==="youtube" ? "▶️" : "🎵"}
+        const title = document.createElement("strong");
 
-        ${song.name || song.title}
+        title.textContent =
+            (song.type === "youtube" ? "▶️ " : "🎵 ") +
+            (song.name || song.title);
 
-        </strong>
+        const artist = document.createElement("small");
 
-        <br>
+        artist.textContent = song.artist || "JIVA Music";
 
-        <small>
+        info.appendChild(title);
+        info.appendChild(document.createElement("br"));
+        info.appendChild(artist);
 
-        ${song.artist || "JIVA Music"}
+        const removeButton = document.createElement("button");
 
-        </small>
+        removeButton.textContent = "❌";
 
-    </div>
+        removeButton.addEventListener("click", () => {
+            removeQueue(index);
+        });
 
-    <button
-    onclick="removeQueue(${index})">
+        item.appendChild(info);
+        item.appendChild(removeButton);
 
-        ❌
-
-    </button>
-
-</div>
-
-`;
+        list.appendChild(item);
 
     });
 
 }
 
 
-/* ===========================
-   QUEUE PANEL
-=========================== */
+// =====================================
+//              QUEUE PANEL
+// =====================================
 
-function toggleQueue(){
+function toggleQueue() {
 
     document
-
-    .getElementById("queuePanel")
-
-    .classList.toggle("show");
+        .getElementById("queuePanel")
+        .classList.toggle("show");
 
 }
 
 
-/* ===========================
-   QUEUE COUNT
-=========================== */
+// =====================================
+//              QUEUE COUNT
+// =====================================
 
-function updateQueueCount(){
+function updateQueueCount() {
 
-    const btn=
+    const btn = document.querySelector(".queue-toggle");
 
-    document.querySelector(".queue-toggle");
+    if (btn) {
 
-    if(btn){
-
-        btn.innerHTML=
-
-        `📃 Queue (${queue.length})`;
+        btn.innerHTML = `📃 Queue (${queue.length})`;
 
     }
 
 }
 
 
-/* ===========================
-   SAVE QUEUE
-=========================== */
+// =====================================
+//              SAVE QUEUE
+// =====================================
 
-function saveQueue(){
+function saveQueue() {
 
     localStorage.setItem(
-
         "jivaQueue",
-
         JSON.stringify(queue)
-
     );
 
 }
 
 
-/* ===========================
-   LOAD QUEUE
-=========================== */
+// =====================================
+//              LOAD QUEUE
+// =====================================
 
-function loadQueue(){
+function loadQueue() {
 
-    const saved=
-
-    localStorage.getItem("jivaQueue");
-
-    if(saved){
-
-        queue=
-
-        JSON.parse(saved);
-
-    }
+    queue = readStorage("jivaQueue");
 
     renderQueue();
 
@@ -1021,93 +1787,94 @@ function loadQueue(){
 }
 
 
-/* ===========================
-   SEARCH LOCAL SONGS
-=========================== */
+// =====================================
+//           SEARCH LOCAL SONGS
+// =====================================
 
-function searchSongs(){
+function searchSongs() {
 
-    const value=
-
-    document
-
-    .getElementById("searchBox")
-
-    .value
-
-    .toLowerCase();
-
-    document
-
-    .querySelectorAll(".song-item")
-
-    .forEach(card=>{
-
-        const text=
-
-        card
-
-        .querySelector(".song-name")
-
-        .innerText
-
+    const value = document
+        .getElementById("searchBox")
+        .value
         .toLowerCase();
 
-        card.style.display=
+    document
+        .querySelectorAll(".song-item")
+        .forEach(card => {
 
-        text.includes(value)
+            const text = card
+                .querySelector(".song-name")
+                .innerText
+                .toLowerCase();
 
-        ?
+            card.style.display =
+                text.includes(value) ? "block" : "none";
 
-        "block"
-
-        :
-
-        "none";
-
-    });
+        });
 
 }
 
 
-/* ===========================
-   TOAST
-=========================== */
+// =====================================
+//                 TOAST
+// =====================================
 
-function showToast(message){
+function showToast(message) {
 
-    const toast=
+    const toast = document.getElementById("toast");
 
-    document.getElementById("toast");
+    if (!toast) return;
 
-    if(!toast) return;
-
-    toast.innerText=message;
+    toast.innerText = message;
 
     toast.classList.add("show");
 
-    setTimeout(()=>{
+    setTimeout(() => {
 
         toast.classList.remove("show");
 
-    },2000);
+    }, 2000);
 
 }
 
 
-/* ===========================
-   START APP
-=========================== */
+// =====================================
+//               START APP
+// =====================================
 
-window.addEventListener("load",()=>{
+window.addEventListener("load", () => {
 
     loadQueue();
+
+    loadRecentlyPlayed();
+
+    loadFavorites();
+
+    loadPlaylists();
 
     updateQueueCount();
 
 });
 
+function goHome(event) {
+    event.preventDefault();
 
-/* ===========================
-   END OF FILE
-=========================== */
+    const main = document.querySelector(".main");
+
+    if (main) {
+        main.scrollTo({
+            top: 0,
+            behavior: "smooth"
+        });
+    }
+
+    window.scrollTo({
+        top: 0,
+        behavior: "smooth"
+    });
+}
+
+
+/* =====================================
+             END OF FILE
+======================================*/

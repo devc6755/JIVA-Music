@@ -1,221 +1,368 @@
-    <!DOCTYPE html>
-    <html lang="en">
+<!DOCTYPE html>
+<html lang="en">
 
-    <head>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JIVA Music 🎧</title>
 
-        <title>JIVA Music</title>
+    <link rel="icon" href="{{ url_for('static', filename='logo.png') }}">
 
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 
-        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-        
-        <link rel="icon" href="{{ url_for('static', filename='logo.png') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-        <link rel="stylesheet"
-            href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
-    </head>
+</head>
 
-    <body>
+<body>
 
-<div class="app">
+<div class="app-container">
 
-    <!-- Sidebar -->
+    <!-- SIDEBAR -->
 
     <aside class="sidebar">
 
         <h1 class="logo">🎧 JIVA</h1>
 
         <nav>
-
-            <a href="#">🏠 Home</a>
-            <a href="#">🎵 Library</a>
-            <a href="#">❤️ Favorites</a>
-
+            <a href="#" onclick="goHome(event)">🏠 Home</a>
+            <a href="#localLibrary">🎵 Library</a>
+            <a href="#playlistsSection">🎼 Playlists</a>
+            <a href="#favoritesSection">❤️ Favorites</a>
         </nav>
+
+        <div class="sidebar-bottom">
+            <p>Made with 💜</p>
+            <span>JIVA Music</span>
+        </div>
 
     </aside>
 
-    <!-- Main -->
 
-    <main class="main">
+    <!-- MAIN CONTENT -->
 
-        <div class="top-bar">
+    <main class="main" id="home">
 
-            <input
-                type="text"
-                id="searchBox"
-                placeholder="Search songs..."
-                onkeyup="searchYouTubeDebounced()">
 
-            {% if user %}
+        <!-- TOP BAR -->
 
-            <div class="user-box">
+        <header class="topbar">
 
-                <span>Hello, {{ user.name }}</span>
-
-                <a href="/logout" class="login-btn">
-
-                    Logout
-
-                </a>
-
-            </div>
-
-            {% else %}
-
-            <div style="display:flex;gap:10px;">
-
-                <a href="/login" class="login-btn">
-
-                    Login
-
-                </a>
-
-                <a href="/signup" class="login-btn">
-
-                    Signup
-
-                </a>
-
-            </div>
-
-            {% endif %}
-
-            {% if user %}
-
-            <form
-                action="/upload"
-                method="POST"
-                enctype="multipart/form-data">
+            <div class="search-container">
 
                 <input
-                    type="file"
-                    name="file"
-                    multiple
-                    accept=".mp3,.wav,.ogg,.m4a,.flac">
+                    type="text"
+                    id="searchBox"
+                    placeholder="Search songs, artists..."
+                    onkeyup="searchYouTubeDebounced()"
+                >
 
-                <button type="submit">
+                <span>🔎</span>
 
-                    Upload
+            </div>
 
+            <div class="user-controls">
+
+                {% if user %}
+
+                    <span class="welcome-user">
+                        👋 Welcome, {{ user.name }}
+                    </span>
+
+                    <a href="/logout" class="auth-btn">
+                        Logout
+                    </a>
+
+                {% else %}
+
+                    <a href="/login" class="auth-btn">
+                        Login
+                    </a>
+
+                    <a href="/signup" class="auth-btn signup-btn">
+                        Sign Up
+                    </a>
+
+                {% endif %}
+
+            </div>
+
+        </header>
+
+
+        <!-- HERO SECTION -->
+
+        <section class="hero-section">
+
+            <div class="hero-content">
+
+                <span class="hero-tag">
+                    🎧 YOUR PERSONAL MUSIC SPACE
+                </span>
+
+                <h1>
+                    Feel the Music.<br>
+                    Live the <span>Moment.</span>
+                </h1>
+
+                <p>
+                    Discover your favorite tracks and enjoy every beat
+                    with JIVA Music.
+                </p>
+
+                <a href="#localLibrary" class="hero-btn">
+                    Explore Your Music →
+                </a>
+
+            </div>
+
+            <div class="hero-decoration">
+                🎵
+            </div>
+
+        </section>
+
+
+        <!-- YOUTUBE SEARCH RESULTS -->
+
+        <section id="searchSection">
+
+            <h2 class="section-title">
+                🔎 Search Results
+            </h2>
+
+            <div id="youtubeResults" class="songs-grid"></div>
+
+        </section>
+
+
+        <!-- RECENTLY PLAYED -->
+
+        <section class="recent-section">
+
+            <div class="section-heading">
+
+                <h2>🕒 Recently Played</h2>
+
+                <span>Your listening history</span>
+
+            </div>
+
+            <div id="recentlyPlayed" class="recent-grid">
+
+                <p class="empty-recent">
+                    Your recently played songs will appear here.
+                </p>
+
+            </div>
+
+        </section>
+
+
+        <!-- PLAYLISTS SECTION -->
+
+        <section id="playlistsSection" class="playlists-section">
+
+            <div class="section-heading">
+
+                <h2>🎼 Your Playlists</h2>
+
+                <span>Create your own music collections</span>
+
+            </div>
+
+            <div class="playlist-create">
+
+                <input
+                    type="text"
+                    id="playlistName"
+                    placeholder="Enter playlist name..."
+                    maxlength="40"
+                >
+
+                <button onclick="createPlaylist()">
+                    ➕ Create Playlist
                 </button>
 
-            </form>
+            </div>
 
-            {% endif %}
+            <div id="playlistsList" class="songs-grid">
 
-        </div>
+                <p class="empty-playlists">
+                    No playlists yet. Create your first playlist! 🎵
+                </p>
 
-        <h2>Your Music</h2>
+            </div>
 
-        <!-- YouTube Results -->
+        </section>
 
-        <div id="youtubeResults"
-             class="songs-grid">
 
-        </div>
+        <!-- FAVORITES SECTION -->
 
-        <!-- Local Songs -->
+        <section id="favoritesSection" class="favorites-section">
 
-        <div class="songs-grid">
+            <div class="section-heading">
 
-            {% for song in songs %}
+                <h2>❤️ Your Favorites</h2>
 
-            <div class="song-card song-item">
+                <span>Your most loved tracks</span>
 
-                <div class="cover">
+            </div>
 
-                    <img
-                        src="https://picsum.photos/300?random={{ loop.index }}">
+            <div id="favoritesList" class="songs-grid">
 
-                    <button
-                        class="play-overlay"
-                        data-url="{{ song.url }}"
-                        data-name="{{ song.name }}"
-                        data-index="{{ loop.index0 }}"
-                        onclick="playSong(this.dataset.url,this.dataset.name,Number(this.dataset.index))">
+                <p class="empty-favorites">
+                    No favorites yet. Add songs you love! ❤️
+                </p>
 
-                        ▶
+            </div>
 
-                    </button>
+        </section>
 
-                </div>
 
-                <div class="song-info">
+        <!-- LOCAL MUSIC LIBRARY -->
 
-                    <h3 class="song-name">
+        <section class="library-section">
 
-                        {{ song.name }}
+            <div class="section-heading">
 
-                    </h3>
+                <h2 id="localLibrary">
+                    🎵 Your Music Collection
+                </h2>
 
-                    <p>Local Music</p>
+                <span>Your personal music library</span>
 
-                    {% if user %}
+            </div>
 
-                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
 
-                        <div class="song-actions">
+            <div class="songs-grid">
 
-                                <button
-                                    class="queue-btn"
-                                    onclick="addToQueue('{{ song.url }}','{{ song.name }}')">
+                {% for song in songs %}
 
-                                    ➕ Queue
+                <div class="song-card song-item">
 
-                                </button>
+                    <div class="cover">
 
-                                <a
-                                    href="/delete/{{ song.filename }}"
-                                    class="delete-btn"
-                                    onclick="return confirm('Delete this song?')">
+                        <img
+                            src="https://picsum.photos/300?random={{ loop.index }}"
+                            alt="{{ song.name }}"
+                        >
 
-                                    🗑 Delete
-
-                                </a>
-
-                            </div>
+                        <button
+                            class="play-overlay"
+                            data-url="{{ song.url }}"
+                            data-name="{{ song.name }}"
+                            data-index="{{ loop.index0 }}"
+                            onclick="playSong(this.dataset.url,this.dataset.name,Number(this.dataset.index))"
+                        >
+                            ▶
+                        </button>
 
                     </div>
 
-                    {% endif %}
+
+                    <div class="song-info">
+
+                        <h3 class="song-name">
+                            {{ song.name }}
+                        </h3>
+
+                        <p>Local Music</p>
+
+
+                        <div class="song-actions">
+
+                            <!-- FAVORITES -->
+
+                            <button
+                                class="favorite-btn"
+                                data-type="local"
+                                data-url="{{ song.url }}"
+                                data-name="{{ song.name }}"
+                                onclick="toggleFavorite(this.dataset.url,this.dataset.name,'local')"
+                                title="Add to Favorites"
+                            >
+                                ♡
+                            </button>
+
+
+                            <!-- ADD TO PLAYLIST -->
+
+                            <button
+                                class="playlist-add-btn"
+                                data-url="{{ song.url }}"
+                                data-name="{{ song.name }}"
+                                onclick="addSongToPlaylist(this.dataset.url,this.dataset.name,'local')"
+                            >
+                                🎼 Add to Playlist
+                            </button>
+
+
+                            {% if user %}
+
+                            <!-- QUEUE -->
+
+                            <button
+                                class="queue-btn"
+                                data-url="{{ song.url }}"
+                                data-name="{{ song.name }}"
+                                onclick="addToQueue(this.dataset.url,this.dataset.name)"
+                            >
+                                ➕ Queue
+                            </button>
+
+
+                            <!-- DELETE -->
+
+                            <a
+                                href="/delete/{{ song.filename }}"
+                                class="delete-btn"
+                                onclick="return confirm('Delete this song?')"
+                            >
+                                🗑 Delete
+                            </a>
+
+                            {% endif %}
+
+                        </div>
+
+                    </div>
 
                 </div>
 
+                {% endfor %}
+
             </div>
 
-            {% endfor %}
-
-        </div>
+        </section>
 
 
     </main>
 
 </div>
 
-<!-- ================= PLAYER ================= -->
 
-<footer class="player">
+<!-- MUSIC PLAYER -->
 
-    <!-- Left -->
+<footer class="music-player">
 
-    <div class="player-left">
+    <div class="player-song-info">
 
         <img
             id="coverImg"
             src="https://picsum.photos/80"
-            alt="cover">
+            alt="Album Cover"
+        >
 
         <div>
 
-            <h3 id="songTitle">
-                Nothing Playing
-            </h3>
+            <h4 id="songTitle">
+                Select a Song
+            </h4>
 
             <p id="artistName">
                 JIVA Music
@@ -225,141 +372,130 @@
 
     </div>
 
-    <!-- Center -->
 
-    <div class="player-center">
+    <!-- PLAYER CONTROLS -->
 
-        <div class="controls">
+    <div class="player-controls">
 
-            <button onclick="shuffle()">
+        <div class="control-buttons">
+
+            <button onclick="shuffle()" title="Shuffle">
                 🔀
             </button>
 
-            <button onclick="prevSong()">
+            <button onclick="prevSong()" title="Previous">
                 ⏮
             </button>
 
-            <button
-                id="playBtn"
-                onclick="togglePlay()">
-
+            <button id="playBtn" onclick="togglePlay()" title="Play/Pause">
                 ▶
-
             </button>
 
-            <button onclick="nextSong()">
+            <button onclick="nextSong()" title="Next">
                 ⏭
             </button>
 
-            <button onclick="repeatSong()">
+            <button onclick="repeatSong()" title="Repeat">
                 🔁
             </button>
 
         </div>
 
-        <div class="progress">
 
-            <span id="currentTime">
-                0:00
-            </span>
+        <!-- PROGRESS BAR -->
+
+        <div class="progress-container">
+
+            <span id="currentTime">0:00</span>
 
             <input
                 type="range"
                 id="progressBar"
                 min="0"
                 max="100"
-                value="0">
+                value="0"
+            >
 
-            <span id="duration">
-                0:00
-            </span>
+            <span id="duration">0:00</span>
 
         </div>
 
     </div>
 
-    <!-- Right -->
 
-    <div class="player-right">
+    <!-- VOLUME AND QUEUE -->
+
+    <div class="player-extra">
 
         <button
             class="queue-toggle"
-            onclick="toggleQueue()">
-
-            📃 Queue
-
+            onclick="toggleQueue()"
+        >
+            📃 Queue (0)
         </button>
-
-        🔊
 
         <input
             type="range"
             min="0"
             max="1"
-            value="1"
             step="0.01"
-            onchange="setVolume(this.value)">
+            value="1"
+            onchange="setVolume(this.value)"
+            title="Volume"
+        >
 
     </div>
 
 </footer>
 
-<!-- ================= QUEUE ================= -->
 
-<div
-    class="queue-panel"
-    id="queuePanel">
+<!-- QUEUE PANEL -->
+
+<div id="queuePanel" class="queue-panel">
 
     <div class="queue-header">
 
-        <h3>
-            🎵 Queue
-        </h3>
+        <h3>📃 Playing Queue</h3>
 
-        <button
-            onclick="toggleQueue()">
-
-            ✖
-
+        <button onclick="clearQueue()">
+            Clear All
         </button>
 
     </div>
 
     <div id="queueList">
 
-        <p
-        style="color:#aaa;text-align:center;">
-
-            Queue is empty
-
-        </p>
+        <p>Queue is empty</p>
 
     </div>
 
-    <button
-        class="clear-btn"
-        onclick="clearQueue()">
-
-        Clear Queue
-
-    </button>   
-
 </div>
+
+
+<!-- TOAST -->
+
+<div id="toast" class="toast"></div>
+
+
+<!-- AUDIO PLAYER -->
 
 <audio id="mainPlayer"></audio>
 
-<!-- <div id="youtubePlayer"></div> -->
- <div
+
+<!-- YOUTUBE PLAYER -->
+
+<div
     id="youtubePlayer"
-    style="width:1px;height:1px;position:absolute;left:-9999px;">
-</div>
+    style="position:absolute; width:0; height:0; overflow:hidden;"
+></div>
+
+
+<!-- JAVASCRIPT -->
 
 <script src="https://www.youtube.com/iframe_api"></script>
 
 <script src="{{ url_for('static', filename='script.js') }}"></script>
 
-<div id="toast" class="toast"></div>
 
 </body>
-
 </html>
