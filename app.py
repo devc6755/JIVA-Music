@@ -1,22 +1,29 @@
-from googleapiclient.discovery import build
 import os
-import sqlite3
 
-from flask import session, flash
-
-from flask_bcrypt import Bcrypt
-
-
+import psycopg
+from psycopg.rows import dict_row
 
 from dotenv import load_dotenv
-import os
-
-from flask import Flask, render_template, request, redirect, url_for
-from flask import jsonify
-
+from flask import (
+    Flask, render_template, request, redirect,
+    url_for, session, flash, jsonify
+)
+from flask_bcrypt import Bcrypt
 from werkzeug.utils import secure_filename
+from googleapiclient.discovery import build
 
+
+# Load environment variables
 load_dotenv()
+
+# Flask configuration
+app = Flask(__name__)
+app.secret_key = os.getenv("SECRET_KEY")
+
+bcrypt = Bcrypt(app)
+
+
+# YouTube API
 youtube = build(
     "youtube",
     "v3",
@@ -24,77 +31,42 @@ youtube = build(
 )
 
 
-
-app = Flask(__name__)
-
-app.secret_key = os.getenv("SECRET_KEY") or "jiva_secret_key"
-
-bcrypt = Bcrypt(app)
+# Supabase PostgreSQL connection
 def get_db():
+    database_url = os.getenv("DATABASE_URL")
 
-    conn = sqlite3.connect("users.db")
+    if not database_url:
+        raise RuntimeError("DATABASE_URL environment variable is missing")
 
-    conn.row_factory = sqlite3.Row
-
-    return conn
-
-
-conn = get_db()
-
-conn.execute("""
-
-CREATE TABLE IF NOT EXISTS users(
-
-id INTEGER PRIMARY KEY AUTOINCREMENT,
-
-name TEXT,
-
-email TEXT UNIQUE,
-
-password TEXT
-
-)
-
-""")
-
-conn.commit()
-
-conn.close()
+    return psycopg.connect(
+        database_url,
+        row_factory=dict_row
+    )
 
 
-
-
-
+# Music configuration
 SONG_FOLDER = os.path.join("static", "songs")
 
 ALLOWED_EXTENSIONS = {
-    "mp3",
-    "wav",
-    "ogg",
-    "m4a",
-    "flac"
+    "mp3", "wav", "ogg", "m4a", "flac"
 }
 
 
 def allowed_file(filename):
     return (
         "." in filename
-
         and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
     )
 
 
 def load_songs():
-
     songs = []
 
-    if not os.path.exists(SONG_FOLDER):
-        os.makedirs(SONG_FOLDER)
+    if not os.path.isdir(SONG_FOLDER):
+        return songs
 
     for file in sorted(os.listdir(SONG_FOLDER)):
-
         if allowed_file(file):
-
             songs.append({
                 "name": os.path.splitext(file)[0],
                 "filename": file,
@@ -103,112 +75,110 @@ def load_songs():
 
     return songs
 
+
+# Home
 @app.route("/")
 def home():
-
     songs = load_songs()
-    print("Songs:", songs)
+
     return render_template(
-    "index.html",
-    songs=songs,
-    user=session.get("user")
+        "index.html",
+        songs=songs,
+        user=session.get("user")
+    )
 
-)
 
-@app.route("/signup",methods=["GET","POST"])
+# Signup
+@app.route("/signup", methods=["GET", "POST"])
 def signup():
 
-    if request.method=="POST":
+    if request.method == "POST":
 
-        name=request.form["name"]
+        name = request.form["name"]
+        email = request.form["email"]
+        password = request.form["password"]
 
-        email=request.form["email"]
+        hashed = bcrypt.generate_password_hash(
+            password
+        ).decode("utf-8")
 
-        password=request.form["password"]
+        try:
+            with get_db() as conn:
 
-        conn=get_db()
+                user = conn.execute(
+                    "SELECT * FROM users WHERE email = %s",
+                    (email,)
+                ).fetchone()
 
-        user=conn.execute(
+                if user:
+                    flash("Email already exists. Please Login.")
+                    return redirect("/signup")
 
-            "SELECT * FROM users WHERE email=?",
+                conn.execute(
+                    """
+                    INSERT INTO users(name, email, password)
+                    VALUES (%s, %s, %s)
+                    """,
+                    (name, email, hashed)
+                )
 
-            (email,)
+            flash("Signup Successful")
+            return redirect("/login")
 
-        ).fetchone()
-
-        if user:
-
-            flash("Email already exists. Please Login.")
-
-            return redirect("/signup")
-
-        hashed=bcrypt.generate_password_hash(password).decode("utf-8")
-
-        conn.execute(
-
-            "INSERT INTO users(name,email,password) VALUES(?,?,?)",
-
-            (name,email,hashed)
-
-        )
-
-        conn.commit()
-
-        conn.close()
-
-        flash("Signup Successful")
-
-        return redirect("/login")
+        except psycopg.Error as e:
+            print("Signup Database Error:", repr(e))
+            flash("Something went wrong. Please try again.")
 
     return render_template("signup.html")
 
 
-@app.route("/login",methods=["GET","POST"])
-
+# Login
+@app.route("/login", methods=["GET", "POST"])
 def login():
 
-    if request.method=="POST":
+    if request.method == "POST":
 
-        email=request.form["email"]
+        email = request.form["email"]
+        password = request.form["password"]
 
-        password=request.form["password"]
+        try:
+            with get_db() as conn:
 
-        conn=get_db()
+                user = conn.execute(
+                    "SELECT * FROM users WHERE email = %s",
+                    (email,)
+                ).fetchone()
 
-        user=conn.execute(
+            if user and bcrypt.check_password_hash(
+                user["password"],
+                password
+            ):
 
-            "SELECT * FROM users WHERE email=?",
+                session["user"] = {
+                    "id": user["id"],
+                    "name": user["name"],
+                    "email": user["email"]
+                }
 
-            (email,)
+                return redirect("/")
 
-        ).fetchone()
+            flash("Invalid Email or Password")
 
-        conn.close()
-
-        if user and bcrypt.check_password_hash(
-
-            user["password"],
-
-            password
-
-        ):
-
-            session["user"]=dict(user)
-
-            return redirect("/")
-
-        flash("Invalid Email or Password")
+        except psycopg.Error as e:
+            print("Login Database Error:", repr(e))
+            flash("Unable to login. Please try again.")
 
     return render_template("login.html")
 
 
+# Logout
 @app.route("/logout")
-
 def logout():
-
     session.clear()
-
     return redirect("/")
+
+
+# Upload Songs
 @app.route("/upload", methods=["GET", "POST"])
 def upload():
 
@@ -229,10 +199,7 @@ def upload():
                 filename = secure_filename(file.filename)
 
                 file.save(
-                    os.path.join(
-                        SONG_FOLDER,
-                        filename
-                    )
+                    os.path.join(SONG_FOLDER, filename)
                 )
 
         return redirect(url_for("home"))
@@ -240,6 +207,7 @@ def upload():
     return render_template("upload.html")
 
 
+# Delete Songs
 @app.route("/delete/<filename>")
 def delete(filename):
 
@@ -255,46 +223,48 @@ def delete(filename):
 
     return redirect(url_for("home"))
 
-@app.route("/forgot-password", methods=["GET","POST"])
+
+# Forgot Password
+@app.route("/forgot-password", methods=["GET", "POST"])
 def forgot_password():
 
-    if request.method=="POST":
+    if request.method == "POST":
 
-        email=request.form["email"]
-        password=request.form["password"]
+        email = request.form["email"]
+        password = request.form["password"]
 
-        conn=get_db()
+        hashed = bcrypt.generate_password_hash(
+            password
+        ).decode("utf-8")
 
-        user=conn.execute(
-            "SELECT * FROM users WHERE email=?",
-            (email,)
-        ).fetchone()
+        try:
+            with get_db() as conn:
 
-        if not user:
+                user = conn.execute(
+                    "SELECT * FROM users WHERE email = %s",
+                    (email,)
+                ).fetchone()
 
-            flash("Email not registered")
-            conn.close()
-            return redirect("/forgot-password")
+                if not user:
+                    flash("Email not registered")
+                    return redirect("/forgot-password")
 
-        hashed=bcrypt.generate_password_hash(password).decode("utf-8")
+                conn.execute(
+                    "UPDATE users SET password = %s WHERE email = %s",
+                    (hashed, email)
+                )
 
-        conn.execute(
-            "UPDATE users SET password=? WHERE email=?",
-            (hashed,email)
-        )
+            flash("Password Updated Successfully")
+            return redirect("/login")
 
-        conn.commit()
-        conn.close()
-
-        flash("Password Updated Successfully")
-
-        return redirect("/login")
+        except psycopg.Error as e:
+            print("Password Update Error:", repr(e))
+            flash("Unable to update password. Please try again.")
 
     return render_template("forgot_password.html")
 
 
-from flask import jsonify
-
+# YouTube Search
 @app.route("/youtube-search")
 def youtube_search():
 
@@ -303,31 +273,34 @@ def youtube_search():
     if not query:
         return jsonify([])
 
-    request_api = youtube.search().list(
-    q=query + " official audio OR official video",
-    part="snippet",
-    maxResults=10,
-    type="video"
-)
-    print(os.getenv("YOUTUBE_API_KEY"))
     try:
+        request_api = youtube.search().list(
+            q=query + " official audio OR official video",
+            part="snippet",
+            maxResults=10,
+            type="video"
+        )
+
         response = request_api.execute(num_retries=3)
+
+        songs = []
+
+        for item in response["items"]:
+
+            songs.append({
+                "title": item["snippet"]["title"],
+                "channel": item["snippet"]["channelTitle"],
+                "thumbnail": item["snippet"]["thumbnails"]["medium"]["url"],
+                "videoId": item["id"]["videoId"]
+            })
+
+        return jsonify(songs)
+
     except Exception as e:
         print("YouTube Error:", repr(e))
         return jsonify([])
 
-    songs = []
 
-    for item in response["items"]:
-        songs.append({
-            "title": item["snippet"]["title"],
-            "channel": item["snippet"]["channelTitle"],
-            "thumbnail": item["snippet"]["thumbnails"]["medium"]["url"],
-            "videoId": item["id"]["videoId"]
-        })
-
-    return jsonify(songs)
-
+# Run Flask locally
 if __name__ == "__main__":
     app.run(debug=True)
-
