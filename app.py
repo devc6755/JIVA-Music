@@ -11,10 +11,19 @@ from flask import (
 from flask_bcrypt import Bcrypt
 from werkzeug.utils import secure_filename
 from googleapiclient.discovery import build
+from supabase import create_client
 
 
 # Load environment variables
 load_dotenv()
+
+# Supabase Storage
+supabase = create_client(
+    os.getenv("SUPABASE_URL"),
+    os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+)
+
+BUCKET_NAME = "jiva-songs"
 
 # Flask configuration
 app = Flask(__name__)
@@ -62,16 +71,27 @@ def allowed_file(filename):
 def load_songs():
     songs = []
 
-    if not os.path.isdir(SONG_FOLDER):
-        return songs
+    try:
+        files = supabase.storage.from_(BUCKET_NAME).list()
 
-    for file in sorted(os.listdir(SONG_FOLDER)):
-        if allowed_file(file):
-            songs.append({
-                "name": os.path.splitext(file)[0],
-                "filename": file,
-                "url": f"/static/songs/{file}"
-            })
+        for file in sorted(files, key=lambda x: x["name"].lower()):
+
+            filename = file["name"]
+
+            if allowed_file(filename):
+
+                public_url = supabase.storage.from_(
+                    BUCKET_NAME
+                ).get_public_url(filename)
+
+                songs.append({
+                    "name": os.path.splitext(filename)[0],
+                    "filename": filename,
+                    "url": public_url
+                })
+
+    except Exception as e:
+        print("Supabase Storage Error:", repr(e))
 
     return songs
 
